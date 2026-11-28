@@ -1,0 +1,81 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+
+      - name: vet / fmt
+        run: |
+          go vet ./...
+          test -z "$(gofmt -l .)"
+
+      - name: unit tests (root 필요: chroot, mknod, overlay)
+        run: go test -exec sudo ./...
+
+      - name: build
+        run: make build && ./mango version
+
+      - name: 환경 정보
+        run: |
+          uname -r
+          docker version --format 'docker CLI {{.Client.Version}} (API {{.Client.APIVersion}})'
+          cat /sys/fs/cgroup/cgroup.controllers
+
+      # 진짜 docker CLI 를 mango 데몬에 붙인다. Docker Hub pull, cgroup v2 제한, NAT 까지 확인한다.
+      - name: e2e (docker CLI → mango daemon)
+        run: sudo scripts/e2e.sh ./mango
+
+      - name: rootfs 준비 (러너에 있는 진짜 docker 로 alpine 을 뽑는다)
+        run: |
+          mkdir rootfs
+          docker export "$(docker create alpine)" | tar -C rootfs -xf -
+
+      - name: mango run (데몬 없이)
+        run: |
+          sudo ./mango run --hostname direct --memory 64m --pids 20 --cpus 0.5 --net rootfs sh -c '
+            echo "hostname=$(hostname) pid=$$"
+            echo "보이는 프로세스: $(echo /proc/[0-9]*)"
+            cat /proc/self/cgroup
+            ip -4 addr show eth0 | grep inet
+            wget -q -T 10 -O - http://example.com | grep -o "<title>.*</title>"
+          '
+          set +e
+          sudo ./mango run --memory 32m rootfs sh -c 'tail /dev/zero'
+          code=$?
+          echo "OOM 종료 코드: $code"
+          test "$code" = 137
+
+      - name: by-hand.sh (셸 명령만으로)
+        run: |
+          sudo scripts/by-hand.sh rootfs sh -c '
+            echo "hostname=$(hostname) pid=$$"
+            echo "보이는 프로세스: $(echo /proc/[0-9]*)"
+            cat /proc/self/cgroup
+            ip -4 addr show eth0 | grep inet
+            wget -q -T 10 -O - http://example.com | grep -o "<title>.*</title>"
+          '
+          set +e
+          sudo scripts/by-hand.sh rootfs sh -c 'tail /dev/zero'
+          code=$?
+          echo "OOM 종료 코드: $code"
+          test "$code" = 137
+
+      - name: 뒷정리 확인
+        run: |
+          sudo ./mango cleanup
+          ! ip link show mango0 2>/dev/null
+          ! ip link show hand0 2>/dev/null
