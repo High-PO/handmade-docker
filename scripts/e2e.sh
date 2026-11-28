@@ -148,8 +148,13 @@ if [ "$ONLINE" = 1 ]; then
   has "nginx 가 뜨고 응답한다 (이미지의 ENTRYPOINT/CMD 사용)" "Welcome to nginx" "$page"
   docker rm -f nginx >/dev/null
   out=$(docker pull public.ecr.aws/docker/library/busybox:latest 2>&1)
-  has "Docker Hub 가 아닌 레지스트리 (public.ecr.aws)" "Downloaded newer image" "$out"
-  check "그 이미지로 실행" "ok" "$(docker run --rm public.ecr.aws/docker/library/busybox:latest echo ok)"
+  if grep -q "429" <<<"$out"; then
+    # 익명 pull 은 레지스트리 쪽 사용량 제한에 걸릴 수 있다. 우리 코드 문제가 아니므로 건너뛴다.
+    echo "  skip  public.ecr.aws 가 요청 제한(429)을 걸어서 건너뜀"
+  else
+    has "Docker Hub 가 아닌 레지스트리 (public.ecr.aws)" "Downloaded newer image" "$out"
+    check "그 이미지로 실행" "ok" "$(docker run --rm public.ecr.aws/docker/library/busybox:latest echo ok)"
+  fi
   has "사용 중이 아니면 docker rmi" "Deleted" "$(docker rmi nginx:alpine 2>&1)"
 fi
 
