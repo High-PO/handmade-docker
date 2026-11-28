@@ -23,7 +23,7 @@ jobs:
           go vet ./...
           test -z "$(gofmt -l .)"
 
-      - name: unit tests (root 필요: chroot, mknod, overlay)
+      - name: "unit tests (root 필요 - chroot, mknod, overlay)"
         run: go test -exec sudo ./...
 
       - name: build
