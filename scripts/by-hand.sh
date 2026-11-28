@@ -53,6 +53,7 @@ HAVE_CG=0
 if [ -f /sys/fs/cgroup/cgroup.controllers ]; then
   mkdir "$CG"
   echo $((100 * 1024 * 1024)) > "$CG/memory.max" 2>/dev/null || true   # 메모리 100MB
+  echo 0 > "$CG/memory.swap.max" 2>/dev/null || true                   # 스왑으로 도망가지 못하게
   echo 50 > "$CG/pids.max" 2>/dev/null || true                         # 프로세스 50개
   HAVE_CG=1
 else
