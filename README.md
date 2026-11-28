@@ -175,3 +175,13 @@ containers/<id>/container.json   컨테이너 기록
 containers/<id>/container.log    stdout/stderr (docker 의 멀티플렉스 프레임 그대로)
 containers/<id>/upper/           컨테이너가 쓴 파일 (overlayfs upperdir)
 ```
+
+## 릴리즈 만들기
+
+태그를 푸시하면 GitHub Actions가 바이너리를 빌드하고 통합 테스트를 돌린 뒤 릴리즈를 만듭니다.
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+Actions 탭의 `release` 워크플로를 직접 실행해도 됩니다. 릴리즈 노트는 `docs/releases/<버전>.md` 가 있으면 그걸 쓰고, 없으면 자동 생성합니다.

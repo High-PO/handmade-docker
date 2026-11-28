@@ -1,0 +1,54 @@
+name: release
+
+# 태그(v*)를 푸시하거나, Actions 탭에서 직접 실행하면 바이너리를 빌드해서 릴리즈를 만든다.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "릴리즈 버전 (예 v0.1.0)"
+        required: true
+        default: v0.1.0
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+
+      - name: 버전 형식 확인
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "버전 형식이 이상함: $VERSION"; exit 1; }
+
+      - name: build (linux amd64, arm64)
+        run: |
+          mkdir dist
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath \
+              -ldflags "-s -w -X main.version=$VERSION" -o "dist/mango-linux-$arch" ./cmd/mango
+          done
+          (cd dist && sha256sum mango-linux-* > checksums.txt && cat checksums.txt)
+
+      # 올리기 전에, 올릴 바이너리 그대로 통합 테스트를 한 번 돌린다.
+      - name: e2e (릴리즈할 바이너리로)
+        run: sudo scripts/e2e.sh dist/mango-linux-amd64
+
+      - name: 릴리즈 생성
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="docs/releases/$VERSION.md"
+          if [ -f "$notes" ]; then
+            gh release create "$VERSION" dist/* --title "$VERSION" --target "$GITHUB_SHA" --notes-file "$notes"
+          else
+            gh release create "$VERSION" dist/* --title "$VERSION" --target "$GITHUB_SHA" --generate-notes
+          fi
