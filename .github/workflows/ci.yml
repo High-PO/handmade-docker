@@ -68,11 +68,10 @@ jobs:
             ip -4 addr show eth0 | grep inet
             wget -q -T 10 -O - http://example.com | grep -o "<title>.*</title>"
           '
-          set +e
-          sudo scripts/by-hand.sh rootfs sh -c 'tail /dev/zero'
-          code=$?
-          echo "OOM 종료 코드: $code"
-          test "$code" = 137
+          # memory.max(100MB)를 넘기면 커널이 그 프로세스만 SIGKILL 한다. sh(PID 1)는 살아서 종료 코드를 찍는다.
+          out=$(sudo scripts/by-hand.sh rootfs sh -c 'tail /dev/zero; echo "tail 종료 코드: $?"' 2>&1)
+          echo "$out"
+          grep -q "tail 종료 코드: 137" <<<"$out"
 
       - name: 뒷정리 확인
         run: |
